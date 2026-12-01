@@ -93,6 +93,7 @@ frontend/
   components/      IdeaForm, IdeaCard, MilestoneList, Skeleton, Button, SiteNav, motion
   lib/             api.ts, types.ts, session.ts, client-id.ts
   __tests__/       Vitest + React Testing Library
+  e2e/             Playwright browser tests
 docker-compose.yml
 render.yaml        Render Blueprint (backend)
 .github/workflows/ci.yml
@@ -179,7 +180,20 @@ cd frontend && npm test
 npm run lint && npm run typecheck
 ```
 
-The same checks run in GitHub Actions (`.github/workflows/ci.yml`).
+### Browser end-to-end tests
+
+Playwright drives the production Next.js build against the real FastAPI app, in a desktop and a mobile viewport. Only the LLM call is faked ([`backend/tests/e2e_server.py`](backend/tests/e2e_server.py)), so no Groq key is needed and results are deterministic. The suite covers generate → results (and reload), milestones, all three regenerate modes, save → delete → undo, private saved lists across two browsers, the error path when the model fails twice, empty and 404 pages, and keyboard use of chips and radios.
+
+```bash
+# Needs the backend's Python dependencies installed (see Local setup).
+cd frontend
+npx playwright install chromium        # first time only
+E2E_PYTHON=../backend/.venv/bin/python npm run test:e2e
+```
+
+It starts both servers itself, on ports 8010 (API) and 3010 (web), and builds the frontend first. Set `E2E_SKIP_BUILD=1` to reuse a build made with `NEXT_PUBLIC_API_URL=http://localhost:8010`. The fake API turns rate limiting off, because every test calls from the same IP; the limits are covered by the backend tests.
+
+All three suites (backend, frontend, e2e) run in GitHub Actions (`.github/workflows/ci.yml`). A failed e2e run uploads the Playwright report and traces as a build artifact.
 
 Backend tests cover schema validation, JSON parsing (valid, fenced, malformed, wrong count), every route's status codes, the retry path, both kinds of rate limit, and that info logs hold no user input or key.
 
